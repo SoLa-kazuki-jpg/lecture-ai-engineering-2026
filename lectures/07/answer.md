@@ -75,6 +75,8 @@
 - 気づき・疑問：
 ・シンプルなチャットツールをAWS上に実装するだけであれば、一つ一つのコマンドの意味や詳しい構成は分からない初心者であっても、1時間程度で一応使える状態まで持っていける世の中になっていることに素直に感心した。
 ・STEP5の6と7について、どちらもcodespace（AWSの外）から操作しており、ログインに相当するコマンドがどれか分からないが、6では認証エラーになり7ではログの出力ができることが少し不思議だった。
+・ログの出力結果について、オプション次第かもしれないが、出力内容は記録されるが入力内容は視認可能な形では記録されておらず、どのような入力に対して当該出力をしたのか一見しただけでは分からない形になっていた。
+・bedrockの出力結果はトークン数に絞りがかけられているようで、長い回答は途中で切れてしまっていた。
 
 ## 宿題
 
@@ -83,8 +85,45 @@
 - どこまで進んだか：基礎 / 実装 / 発展1 / 発展2
 - やったこと：
 - 基礎の記録（動作・公開範囲・構成・月額試算。実装・発展1・発展2 は下の欄に書きます）：
-- AI ツールを使った箇所と、自分で確かめた範囲：
+-   1.動作
+-   時刻　①12/1（火）22：15、②12/1（火）22：38
+-   使ったモデル：us.amazon.nova-lite-v1:0
+-   トークン数：①入力236トークン、出力63トークン、②入力311トークン、出力79トークン
+-   実行時間：①実行時間: 5,872.86 ms (約5.87 秒)、請求時間: 6,264 ms (約6.26 秒)、②実行時間: 1,198.17 ms (約1.20 秒)、請求時間: 1,199 ms (約1.20 秒)
+-   2.公開範囲：画面の URLは共有すれば誰でもアクセス可能でサインイン画面が表示される。使用可能なgmailアカウントを指定しているので、演習STEP5_6のようにターミナルでログインせずにAPIを呼ぶと401（認証エラー）が返る。演習STEP3_2でサインアップするメールアドレス（とモデルが動作する際のAWSアカウントID？）を指定しており、URLを叩いて表示されたサインイン画面ではここで指定したメールアドレス（及びパスワード）のみ認証が通るようになっている。
+-   3.構成：
+
+|  役割 | AWS のサービス | 定義している Terraform のファイル | Terraform リソース/データソース |
+|---|---|---|---|
+| 画面の配信（CDN） | Amazon CloudFront | `simplechat/terraform/frontend_hosting.tf` |・aws_cloudfront_distribution.website<br> ・aws_cloudfront_origin_access_control.website<br> ・data.aws_cloudfront_cache_policy.caching_optimized<br> ・data.aws_cloudfront_response_headers_policy.security_headers  |
+| 画面ファイルの保存 | Amazon S3 | `simplechat/terraform/frontend_hosting.tf`、`frontend_upload.tf` |【バケット・アクセス制御（frontend_hosting.tf）】<br> ・aws_s3_bucket.website<br> ・aws_s3_bucket_public_access_block.website<br> ・aws_s3_bucket_cors_configuration.website<br> ・aws_s3_bucket_policy.website<br> ・data.aws_iam_policy_document.website_bucket<br> 【ファイル配置（frontend_upload.tf）】<br> ・aws_s3_object.index_html<br> ・aws_s3_object.config_js<br> ・aws_s3_object.frontend["assets/index-CcxwEGk7.css"]<br> ・aws_s3_object.frontend["assets/index-Y9S7VBKr.js"]|
+| 利用者の認証 | Amazon Cognito | `simplechat/terraform/cognito.tf` |・aws_cognito_user_pool.chatbot<br> ・aws_cognito_user_pool_client.chatbot<br> ・aws_cognito_user.allowed[0]|
+| API の入口 | Amazon API Gateway | `simplechat/terraform/api_gateway.tf` |・aws_api_gateway_rest_api.chatbot<br> ・aws_api_gateway_resource.chat<br> ・aws_api_gateway_authorizer.cognito<br> ・aws_api_gateway_method.chat_post<br> ・aws_api_gateway_integration.chat_post<br> ・aws_api_gateway_method.options["chat"] / ["root"]<br> ・aws_api_gateway_integration.options["chat"] / ["root"]<br> ・aws_api_gateway_method_response.options["chat"] / ["root"]<br>・aws_api_gateway_integration_response.options["chat"] / ["root"]<br> ・aws_api_gateway_gateway_response.cors["DEFAULT_4XX"] / ["DEFAULT_5XX"]<br> ・aws_api_gateway_deployment.chatbot<br> ・aws_api_gateway_stage.prod<br> ・aws_lambda_permission.api_gateway|
+| アプリの処理 | AWS Lambda（Python） | `simplechat/terraform/lambda.tf`、`simplechat/lambda/index.py` |・aws_lambda_function.chat<br>・data.archive_file.chat_lambda<br>・aws_iam_role.chat_lambda<br>・data.aws_iam_policy_document.lambda_assume_role<br>・aws_iam_role_policy_attachment.chat_lambda_basic<br>・aws_lambda_permission.api_gateway|
+| 回答の生成 | Amazon Bedrock（Amazon Nova Lite） | `simplechat/terraform/lambda.tf`（呼び出す権限とモデル ID） |・aws_iam_role_policy.chat_lambda_bedrock<br>・data.aws_iam_policy_document.chat_lambda_bedrock|
+| ログ | Amazon CloudWatch Logs | `simplechat/terraform/lambda.tf` |・aws_cloudwatch_log_group.chat_lambda|
+| （共通情報取得） | AWS アカウント・リージョン情報 | versions.tf や locals.tf など（ARN 組み立て用） | ・data.aws_caller_identity.current<br>・data.aws_region.current|
+
+-   4.月額試算：
+- 1.質問数：利用者 100人 × 1日 10回 × 20日 ＝ 20,000回 / 月
+- 2.①：入力 236 トークン / 出力 63 トークン<br>②：入力 311 トークン / 出力 79 トークン<br>平均（参考）：入力 273.5 トークン / 出力 71 トークン
+- 3.モデルの入力・出力単価（Amazon Bedrock 米国リージョン基準）
+
+| 項目 | 100万トークンあたり単価 | 1トークンあたり単価 |
+|---|---|---|
+|入力（Input）| $0.06 |	$0.00000006（$0.06 ÷ 1,000,000） |
+|出力（Output）|	$0.24	| $0.00000024（$0.24 ÷ 1,000,000） |
+- 4.推論の月額計算計算式：<br>
+推論の月額 = 質問数 ×（入力トークン数 × 入力単価 ＋ 出力トークン数 × 出力単価）
+
+| 試算パターン	| 入力トークン	| 出力トークン	| 1回あたりコスト | 月額推論コスト（20,000回） |	円換算目安（$1=155円） |
+|---|---|---|---|---|---|
+|①（初回・短め）| 236 | 63	| $0.00002928 |	$0.59（$0.5856） | 約 91円 |
+|②（履歴込み）	| 311	| 79 | $0.00003762 | $0.75（$0.7524） | 約 117円 |
+|①と②の平均（参考） | 273.5 | 71	| $0.00003345	| $0.67（$0.6690） | 約 104円 |
+- AI ツールを使った箇所と、自分で確かめた範囲：ログの出力結果やコマンドの実行結果と宿題の回答項目をGeminiに入力し、回答のたたき台を作成させた。mdファイルに張り付けた際に形式が崩れる場所や、宿題の回答すべき事項の入力が漏れていて適切な出力が得られなかった個所については、追加でGeminiに確認したり、自分で形式を整えたりした。
 - 気づき・疑問：
+回答に必要な情報を適切に与えてAIツールを使えば、回答自体は瞬時に得られることが多いが、mdファイルへ適切な形式で書き込むには自分で形式を整える必要があり、最も時間を要した。形式的な面の修正もAIの方が得意ではあると思うので、慣れるまでは自分の目でも確かめつつ、書き方のお作法に慣れてきたら、AIの出力結果をそのままコピペできるように適切な形式指定も入力に含ませる必要があると感じた。
 
 ### 実装 の記録
 
