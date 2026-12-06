@@ -131,10 +131,62 @@
 
 <!-- 実装まで進んだら書きます。 -->
 
-- 変更したところと理由：
+- 変更したところと理由：宿題基礎の3構成に記載すべき内容をBedrockに出力させようとしたところ、回答が途中で途切れたので、lambda/index.pyのlambda_handler(event, context)について、"maxTokens"を512から2048に変更した。
 - plan の差分（最後の行と、変わるリソース）：
+- Plan: 0 to add, 1 to change, 0 to destroy.
+- aws_lambda_function.chat
 - 変更の前後の結果（同じ質問での違い）：
+- 変更前出力
+- 以下に、①と②の内容を紐づけた表を示します。役割とAWSサービスに関連するTerraformのファイルおよびTerraformのデータやリソースを関連付けました。
+
+| 役割 | AWS のサービス | 定義している Terraform のファイル | Terraform データやリソース |
+
+|---|---|---|---|
+
+| 画面の配信（CDN） | Amazon CloudFront | simplechat/terraform/frontend_hosting.tf | aws_cloudfront_distribution.website<br>aws_cloudfront_origin_access_control.website |
+
+| 画面ファイルの保存 | Amazon S3 | simplechat/terraform/frontend_hosting.tf、frontend_upload.tf | aws_s3_bucket.website<br>aws_s3_bucket_cors_configuration.website<br>aws_s3_bucket_policy.website<br>aws_s3_bucket_public_access_block.website<br>aws_s3_object.config_js<br>aws_s3_object.frontend["assets/index-CcxwEGk7.css"]<br>aws_s3_object.frontend["assets/index-Y9S7VBKr.js"]<br>aws_s3_object.index_html |
+
+| 利用者の認証 | Amazon Cognito | simplechat/terraform/cognito.tf | aws_cognito_user_pool.chatbot<br>aws_cognito_user_pool_client.chatbot<br>aws_cognito_user.allowed[0]<br>aws_api_gateway_authorizer.cognito |
+
+| API の入口 | Amazon API Gateway | simplechat/terraform/api_gateway.tf | aws_api_gateway_rest_api.chatbot<br>aws_api_gateway_stage.prod<br>aws_api_gateway_resource.chat<br>aws_api_gateway_method.chat_post<br>aws_api_gateway_integration.chat_post<br>aws_api_gateway_method.options["chat"]<br>aws_api_gateway_integration.options["chat"]<br>aws_api_gateway_method_response.options["chat"]<br>aws_api_gateway_integration_response.options["chat"]<br>aws_api_gateway_method.options["root
+
+- 変更後出力
+- 以下に、①と②の内容を紐づけてまとめた表を示します。表では、各AWSサービスの役割、それに関連するTerraformファイル、そしてAWSリソースとそのTerraformリソースタイプを整理しました。
+
+| 役割 | AWS のサービス | 定義している Terraform のファイル | 関連 AWS リソース | Terraform リソースタイプ |
+
+|---|---|---|---|---|
+
+| 画面の配信（CDN） | Amazon CloudFront | simplechat/terraform/frontend_hosting.tf | aws_cloudfront_distribution.website, aws_cloudfront_origin_access_control.website | aws_cloudfront_distribution, aws_cloudfront_origin_access_control |
+
+| 画面ファイルの保存 | Amazon S3 | simplechat/terraform/frontend_hosting.tf, frontend_upload.tf | aws_s3_bucket.website, aws_s3_bucket_cors_configuration.website, aws_s3_bucket_policy.website, aws_s3_bucket_public_access_block.website, aws_s3_object.* | aws_s3_bucket, aws_s3_bucket_cors_configuration, aws_s3_bucket_policy, aws_s3_bucket_public_access_block, aws_s3_object |
+
+| 利用者の認証 | Amazon Cognito | simplechat/terraform/cognito.tf | aws_cognito_user_pool.chatbot, aws_cognito_user_pool_client.chatbot, aws_cognito_user.allowed[0], aws_api_gateway_authorizer.cognito | aws_cognito_user_pool, aws_cognito_user_pool_client, aws_cognito_user, aws_api_gateway_authorizer |
+
+| API の入口 | Amazon API Gateway | simplechat/terraform/api_gateway.tf | aws_api_gateway_rest_api.chatbot, aws_api_gateway_stage.prod, aws_api_gateway_resource.chat, aws_api_gateway_method.*, aws_api_gateway_integration.*, aws_api_gateway_integration_response.*, aws_api_gateway_method_response.*, aws_api_gateway_gateway_response.* | aws_api_gateway_rest_api, aws_api_gateway_stage, aws_api_gateway_resource, aws_api_gateway_method, aws_api_gateway_integration, aws_api_gateway_integration_response, aws_api_gateway_method_response, aws_api_gateway_gateway_response |
+
+| アプリの処理 | AWS Lambda（Python） | simplechat/terraform/lambda.tf, simplechat/lambda/index.py | aws_lambda_function.chat, aws_iam_role.chat_lambda, aws_iam_role_policy_attachment.chat_lambda_basic, aws_lambda_permission.api_gateway, aws_cloudwatch_log_group.chat_lambda | aws_lambda_function, aws_iam_role, aws_iam_role_policy_attachment, aws_lambda_permission, aws_cloudwatch_log_group |
+
+| 回答の生成 | Amazon Bedrock（Amazon Nova Lite） | simplechat/terraform/lambda.tf（呼び出す権限とモデル ID） | なし（Lambda内で処理） | なし |
+
+| ログ | Amazon CloudWatch Logs | simplechat/terraform/lambda.tf | aws_cloudwatch_log_group.chat_lambda | aws_cloudwatch_log_group |
+
+この表は、Terraformで定義された各AWSリソースとその役割、関連するサービス、そしてそれらを定義するTerraformファイルの間の関係を示しています。これにより、システムの構成管理やデバッグが容易になります。
+
+変更前ログ抜粋
+
+"stopReason": "max_tokens", "usage": {"inputTokens": 824, "outputTokens": 512, "totalTokens": 1336
+Duration: 3005.59 ms     Billed Duration: 3006 ms        Memory Size: 128 MB     Max Memory Used: 92 MB
+
+変更後ログ抜粋
+
+"stopReason": "end_turn", "usage": {"inputTokens": 824, "outputTokens": 905, "totalTokens": 1729
+Duration: 8570.36 ms     Billed Duration: 8931 ms        Memory Size: 128 MB     Max Memory Used: 92 MB  Init Duration: 360.33 ms
+
 - 戻し方と、戻した結果：
+変更と同じように、maxtokensを変更前の値に戻し、terraform planで差分を確認した後、terraform applyを実行して再デプロイした。
+再デプロイ後、変更前と同じ質問を送ったところ、回答の長さが変更前の状態に戻ったことを確認した。
 
 ### 発展1 の記録
 
