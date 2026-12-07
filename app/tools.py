@@ -83,7 +83,7 @@ def get_lecture_summary(lecture: int) -> str:
 
 
 def make_quiz(lecture: int) -> str:
-    """指定した回の用語から1つを選び、確認問題と答えを返す。"""
+    """指定した回の確認問題を、用語集からランダムに1問作る。第N回の確認問題を出すときに使う。lecture には1以上の回を指定する。"""
     glossary = load_glossary()
     available_lectures = sorted(
         {term["lecture"] for term in glossary}
@@ -94,7 +94,7 @@ def make_quiz(lecture: int) -> str:
             f"第{number}回" for number in available_lectures
         )
         return (
-            f"第{lecture}回は指定できません。"
+            f"第{lecture}回の用語は用語集にありません。"
             f"利用可能なのは {available} です。"
         )
 
